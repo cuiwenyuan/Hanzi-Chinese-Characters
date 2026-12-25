@@ -427,3 +427,6 @@ FodyWeavers.xsd
 *.msix
 *.msm
 *.msp
+
+# WorkBuddy local workspace metadata & rules (not for public distribution)
+.workbuddy/

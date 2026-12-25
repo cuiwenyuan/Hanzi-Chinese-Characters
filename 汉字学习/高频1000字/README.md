@@ -13,7 +13,7 @@
 ## 字段口径
 
 - **编号 / 汉字 / 拼音 / 繁体 / 异体**：来自 `通用规范汉字表/通用规范汉字表_文本.txt` 前 1000 行；繁体、异体为空表示无对应项，多个值用 `|` 分隔。
-- **部首**：康熙部首，依据 Wikimedia Commons CCD 部件表（MIT）映射；常用偏旁写法见 [部首与声旁分组](../部首与声旁分组.md)。
+- **部首**：康熙部首，提取自 Wikimedia Commons [Chinese characters decomposition（CCD）](https://commons.wikimedia.org/wiki/Commons:Chinese_characters_decomposition) 页面数据（经 npm 包 [`chinese-characters-decomposition`](https://www.npmjs.com/package/chinese-characters-decomposition) 整理；该 npm 包 package.json 声明 MIT，但其仓库无独立 LICENSE 文件，且底层 Commons 页面本身未单独标注 MIT 许可）。本库仅提取前 1000 字的康熙部首事实字段（约占原表 4.7%），未复制其仓颉码或注释文本；常用偏旁写法见 [部首与声旁分组](../部首与声旁分组.md)。
 - **同音声旁 / 声旁读音**：按「部件为规范汉字、去声调拼音与整字一致」推断的启发式标注，供联想记忆，非权威字源考据；「声旁读音」列给出该声旁字自身的拼音（可能不在前 1000 字内）。
 
 ## Anki 导入步骤

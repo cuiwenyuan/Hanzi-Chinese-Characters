@@ -49,5 +49,5 @@
 ## 数据来源与许可
 
 - 字表数据来自本仓库 [通用规范汉字表](../通用规范汉字表/README.md)（教育部、国家语言文字工作委员会 2013 年版，8105 字）。
-- 部首与部件拆分来自 Wikimedia Commons CCD 表（经 `chinese-characters-decomposition`，MIT 整理）；同音声旁为按拼音一致性推断的启发式标注，非权威字源考据。
+- 部首与部件拆分参考 Wikimedia Commons [CCD 部件分解页面](https://commons.wikimedia.org/wiki/Commons:Chinese_characters_decomposition)（经 npm 包 `chinese-characters-decomposition` 整理；该 npm 包声明 MIT 但仓库无 LICENSE 文件，底层 Commons 表未单独标 MIT）。本库仅提取前 1000 字的康熙部首事实字段（约占原表 4.7%），不含仓颉码与注释；同音声旁为按拼音一致性推断的启发式标注，非权威字源考据。
 - 本目录新增的整理与脚本沿用仓库 [MIT License](../LICENSE)；方法论概述引用自 CLI 文章，版权归原作者所有。
