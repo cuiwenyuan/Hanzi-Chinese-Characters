@@ -1,20 +1,35 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""从仓库内数据重新生成高频 1000 字清单与 Anki 卡片。
+"""从仓库内数据重新生成高频 1000 字清单、Anki 卡片与分级阅读路径。
 
 数据来源：
   - 高频1000字/1000字.tsv（编号、汉字、拼音、繁体、异体、部首、同音声旁、分组）
   - 部首与声旁分组.md（前 60 个常见部首的偏旁写法与含义提示）
+  - 通用规范汉字表/通用规范汉字表_文本.txt（8105 字编号，用作字频近似顺序）
+  - 仓库内 6 部读本的简体版正文
 """
 import os
 import re
 
 BASE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(BASE)
 PACK = os.path.join(BASE, "高频1000字")
 TSV = os.path.join(PACK, "1000字.tsv")
 RAD_DOC = os.path.join(BASE, "部首与声旁分组.md")
+TABLE = os.path.join(ROOT, "通用规范汉字表", "通用规范汉字表_文本.txt")
 LIST_MD = os.path.join(PACK, "1000字清单.md")
 ANKI_TXT = os.path.join(PACK, "anki_1000字.txt")
+READING_MD = os.path.join(BASE, "分级阅读路径.md")
+
+# (展示名, 从 汉字学习/ 出发的相对链接, 相对仓库根的路径)
+READERS = [
+    ("三字经", "../三字经/三字经_简体版.md", "三字经/三字经_简体版.md"),
+    ("千字文", "../千字文/千字文_简体版.md", "千字文/千字文_简体版.md"),
+    ("百家姓", "../百家姓/百家姓_简体版.md", "百家姓/百家姓_简体版.md"),
+    ("弟子规", "../弟子规/弟子规_简体版.md", "弟子规/弟子规_简体版.md"),
+    ("儿歌 300 首", "../儿歌300首.md", "儿歌300首.md"),
+    ("上海童谣 50 首", "../上海童谣50首.md", "上海童谣50首.md"),
+]
 
 
 def load_radicals():
@@ -89,9 +104,122 @@ def gen_anki(rows, radicals):
     print("wrote", ANKI_TXT)
 
 
+def stats_readers():
+    """按《通用规范汉字表》编号统计各读本用字，返回按平均字频升序排列的结果。"""
+    idx = {}
+    with open(TABLE, encoding="utf-8") as f:
+        for line in f:
+            if not line.strip():
+                continue
+            r = line.rstrip("\n").split("\t")
+            if len(r) > 1:
+                idx[r[1]] = int(r[0])
+    out = []
+    for title, link, rel in READERS:
+        s = open(os.path.join(ROOT, rel), encoding="utf-8").read()
+        hz = [c for c in s if "\u4e00" <= c <= "\u9fff"]
+        u = sorted(set(hz))
+        inside = [c for c in u if c in idx]
+        out.append({
+            "title": title, "link": link, "total": len(hz), "uniq": len(u),
+            "in_table": len(inside), "avg": sum(idx[c] for c in inside) / len(inside),
+            "t500": sum(1 for c in u if idx.get(c, 99999) <= 500),
+            "t1000": sum(1 for c in u if idx.get(c, 99999) <= 1000),
+            "t2000": sum(1 for c in u if idx.get(c, 99999) <= 2000),
+            "t3500": sum(1 for c in u if idx.get(c, 99999) <= 3500),
+            "out": [c for c in u if c not in idx],
+        })
+    return sorted(out, key=lambda x: x["avg"])
+
+
+def gen_reading_path(data):
+    pct = lambda a, b: f"{a / b * 100:.1f}%"
+    all_out = sorted({c for b in data for c in b["out"]})
+    out_by_book = [f"- `{b['title']}`：`{'、'.join(b['out'])}`" for b in data if b["out"]]
+    md = [
+        "# 分级阅读路径",
+        "",
+        f"结合文章「尽早阅读、多多阅读」与「先认读后书写」的建议，对仓库现有 {len(data)} 部读本做字频统计，",
+        "给出一条可以跟着 [高频 1000 字学习清单](高频1000字/1000字清单.md) 推进的阅读路线。",
+        "",
+        "## 统计方法",
+        "",
+        "- 以《通用规范汉字表》编号 1–8105 作为常用度近似顺序（编号越小越常用）。",
+        "- 统计每部读本的汉字总数、去重字数、表内字数、前 500 / 1000 / 2000 / 3500 字覆盖数，以及表外字。",
+        "- 去掉标题、拼音与说明文字中的非汉字字符；读本中的重复字只计一次用于覆盖率计算。",
+        "",
+        "## 读本总览（按平均字频由易到难）",
+        "",
+        "| 顺序 | 读本 | 汉字数 | 去重字数 | 平均字频序号 | 前 1000 字占比 | 一级字表占比 | 表外字 |",
+        "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |",
+    ]
+    for i, b in enumerate(data, 1):
+        md.append(f"| {i} | [{b['title']}]({b['link']}) | {b['total']} | {b['uniq']} | "
+                  f"{b['avg']:.0f} | {pct(b['t1000'], b['uniq'])} | {pct(b['t3500'], b['uniq'])} | "
+                  f"{len(b['out'])} |")
+    md += [
+        "",
+        "> 排序口径：平均字频序号越小，说明整体用字越常用。下方「推荐阅读路线」在此基础上还考虑了",
+        "> 口语贴近度、篇幅与复现率，因此顺序与表格略有调整。",
+        "",
+        "## 详细覆盖数据",
+        "",
+        "| 读本 | 表内字数 | 前 500 字 | 前 1000 字 | 前 2000 字 | 一级字表（前 3500） | 表外字 |",
+        "| --- | ---: | ---: | ---: | ---: | ---: | --- |",
+    ]
+    for b in data:
+        md.append(f"| {b['title']} | {b['in_table']} | {b['t500']} | {b['t1000']} | "
+                  f"{b['t2000']} | {b['t3500']} | {'、'.join(b['out']) if b['out'] else '无'} |")
+    md += [
+        "",
+        "## 推荐阅读路线",
+        "",
+        "文章指出：学会 1000 字约覆盖日常文本 89%，2000 字约 97%；",
+        "同时新词需要 10–30 次不同语境的复现才能真正掌握。因此建议「按组学字 + 同步复读」而非学完再读。",
+        "",
+        "| 学习阶段 | 建议阅读材料 | 用法 |",
+        "| --- | --- | --- |",
+        "| 第 1–3 组（1–300 字） | 《弟子规》开篇（总叙、入则孝）、《儿歌 300 首》开篇章节、《三字经》开头 | 只求认读，遇到已学字圈出，不逐字查词 |",
+        "| 第 4–6 组（301–600 字） | 《弟子规》通读、《三字经》通读、《儿歌 300 首》通读 | 每读完一篇，把反复出现的字加入 SRS 卡片 |",
+        "| 第 7–10 组（601–1000 字） | 《上海童谣 50 首》、《百家姓》 | 对照简繁版；童谣中的沪语字单独标注，不要求全部掌握 |",
+        "| 1000 字之后 | 《千字文》 | 1000 字不重复，生僻字较集中，适合当作进阶认读与字形巩固材料 |",
+        "",
+        "### 阅读时的三个动作",
+        "",
+        "1. **认读优先**：先读拼音与字义，不要求凭记忆默写（文章援引 Ke 1996：认读能力先于书写发展）。",
+        "2. **语境复现**：同一字在儿歌、蒙学、童谣中多次出现时，记录其不同用法，逐步建立语感。",
+        "3. **只把高频字加入 SRS**：间隔重复适合「维持」已理解的字，不宜把大量陌生字直接堆成卡片。",
+        "",
+        "## 表外字提示",
+        "",
+        f"以下几字不在 8105 字规范表内（多为异体、古字或方言用字），阅读时按注释理解即可：",
+        "",
+        "`" + "`、`".join(all_out) + "`",
+        "",
+        "分部出处：",
+        "",
+    ] + out_by_book + [
+        "",
+        "## 每日安排示例（约 40–50 分钟）",
+        "",
+        "对应文章第 06 节的分层流程，直接用本仓库资料执行：",
+        "",
+        "| 时段 | 时长 | 做什么 | 用哪个文件 |",
+        "| --- | --- | --- | --- |",
+        "| 复习 | 10 分钟 | 完成 Anki 到期卡片 | `高频1000字/anki_1000字.txt` |",
+        "| 学新字 | 15–20 分钟 | 按部件分析 3–5 个新字，手写几遍 | `高频1000字/1000字清单.md`、`部首与声旁分组.md` |",
+        "| 阅读 | 10–15 分钟 | 读一段对应阶段的读本，留意刚学过的字 | 见上方推荐路线 |",
+        "| 制卡 | 5 分钟 | 为今天的新字与阅读中反复出现的字补充卡片 | `高频1000字/anki_1000字.txt` |",
+    ]
+    with open(READING_MD, "w", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(md) + "\n")
+    print("wrote", READING_MD)
+
+
 if __name__ == "__main__":
     radicals = load_radicals()
     rows = load_rows()
     assert len(rows) == 1000, f"expected 1000 rows, got {len(rows)}"
     gen_list(rows)
     gen_anki(rows, radicals)
+    gen_reading_path(stats_readers())
