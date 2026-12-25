@@ -7,6 +7,7 @@
   - 部首与声旁分组.md（前 60 个常见部首的偏旁写法与含义提示）
   - 通用规范汉字表/通用规范汉字表_文本.txt（8105 字编号，用作字频近似顺序）
   - 仓库内 6 部读本的简体版正文
+  - 经/<经名>/<拼音>_data.py（十三经进阶参考，独立小节，不影响原 6 部统计）
 """
 import os
 import re
@@ -29,6 +30,23 @@ READERS = [
     ("弟子规", "../弟子规/弟子规_简体版.md", "弟子规/弟子规_简体版.md"),
     ("儿歌童谣选", "../儿歌童谣/儿歌童谣选.md", "儿歌童谣/儿歌童谣选.md"),
     ("上海童谣选", "../儿歌童谣/上海童谣选.md", "儿歌童谣/上海童谣选.md"),
+]
+
+# 十三经进阶经典（独立于上方 6 部启蒙读本，单独统计展示）
+JING_READERS = [
+    ("周易", "zhouyi"),
+    ("尚书", "shangshu"),
+    ("诗经", "shijing"),
+    ("周礼", "zhouli"),
+    ("仪礼", "yili"),
+    ("礼记", "liji"),
+    ("左传", "zuozhuan"),
+    ("公羊传", "gongyangzhuan"),
+    ("谷梁传", "guliangzhuan"),
+    ("论语", "lunyu"),
+    ("孝经", "xiaojing"),
+    ("尔雅", "erya"),
+    ("孟子", "mengzi"),
 ]
 
 
@@ -219,9 +237,86 @@ def gen_reading_path(data):
         "| 阅读 | 10–15 分钟 | 读一段对应阶段的读本，留意刚学过的字 | 见上方推荐路线 |",
         "| 制卡 | 5 分钟 | 为今天的新字与阅读中反复出现的字补充卡片 | `高频1000字/anki_1000字.txt` |",
     ]
+    md += gen_jing_reference_section()
     with open(READING_MD, "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(md) + "\n")
     print("wrote", READING_MD)
+
+
+def load_jing_phrases(name, py):
+    """从 经/<经名>/<拼音>_data.py 读取纯正文短语（不依赖 pypinyin）。"""
+    dpath = os.path.join(ROOT, "经", name, f"{py}_data.py")
+    ns = {}
+    with open(dpath, encoding="utf-8") as f:
+        exec(compile(f.read(), dpath, "exec"), ns)
+    if "PHRASES" in ns:
+        return list(ns["PHRASES"])
+    return [p for _, _, items in ns["SECTIONS"] for p in items if isinstance(p, str)]
+
+
+def stats_jing_readers():
+    """单独统计十三经纯经文字频（不改动 stats_readers 行为）。"""
+    idx = {}
+    with open(TABLE, encoding="utf-8") as f:
+        for line in f:
+            if not line.strip():
+                continue
+            r = line.rstrip("\n").split("\t")
+            if len(r) > 1:
+                idx[r[1]] = int(r[0])
+    out = []
+    for name, py in JING_READERS:
+        phrases = load_jing_phrases(name, py)
+        hz = [c for p in phrases for c in p]
+        u = sorted(set(hz))
+        inside = [c for c in u if c in idx]
+        out.append({
+            "title": name,
+            "link": f"../经/{name}/{name}_简体版.md",
+            "readme": f"../经/{name}/README.md",
+            "total": len(hz), "uniq": len(u),
+            "in_table": len(inside),
+            "avg": sum(idx[c] for c in inside) / len(inside),
+            "t1000": sum(1 for c in u if idx.get(c, 99999) <= 1000),
+            "t3500": sum(1 for c in u if idx.get(c, 99999) <= 3500),
+            "out_n": len([c for c in u if c not in idx]),
+        })
+    return sorted(out, key=lambda x: x["avg"])
+
+
+def gen_jing_reference_section():
+    data = stats_jing_readers()
+    pct = lambda a, b: f"{a / b * 100:.1f}%"
+    md = [
+        "",
+        "## 进阶经典阅读参考（十三经）",
+        "",
+        "上表与路线针对高频字表阶段的 6 部启蒙/童谣读本；完成 1000 字认读并通读《千字文》后，",
+        "如希望进入儒家经典本体，可参阅 [经/](../经/README.md) 下的「十三经」注音读本（纯经文无现代注译，短语 + 整句拼音）。",
+        "十三经属上古至中古汉语文献，生僻字、通假字、词类活用与古代礼制名物远多于蒙学，**注音仅供正音诵读辅助，不能替代注疏与训诂**。",
+        "下表直接读取各部 `*_data.py` 的纯正文短语统计（不含标题与注音字母）：",
+        "",
+        "| 字频顺序 | 经典 | 正文汉字数 | 去重字数 | 平均字频序号 | 前 1000 字占比 | 一级字表占比 | 表外字种数 |",
+        "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |",
+    ]
+    for i, b in enumerate(data, 1):
+        md.append(f"| {i} | [{b['title']}]({b['link']}) | {b['total']} | {b['uniq']} | "
+                  f"{b['avg']:.0f} | {pct(b['t1000'], b['uniq'])} | {pct(b['t3500'], b['uniq'])} | {b['out_n']} |")
+    md += [
+        "",
+        "> 排序口径：同启蒙读本，按去重字的平均《通用规范汉字表》序号升序排列。但十三经的难度更多来自",
+        "> 古汉语句式、通假与义理深度，不能仅按常用字覆盖率判断阅读先后，建议参考以下进阶顺序：",
+        "",
+        "1. **伦理入门**：《孝经》→《论语》（篇幅短、近口语）；",
+        "2. **诗与散文**：《诗经》（先国风后雅颂）→《孟子》；",
+        "3. **易理与古史攻坚**：《周易》（先卦爻辞后易传）→《尚书》（注意古文二十五篇公案）；",
+        "4. **三礼制度**：《仪礼》→《礼记》→《周礼》；",
+        "5. **春秋三传**：《左传》→《谷梁传》→《公羊传》（后两者可与《左传》史实对读）；",
+        "6. **随查工具书**：《尔雅》（训诂与名物词典，读其他经遇到古词随时翻检）。",
+        "",
+        "> 字数口径说明：上表「正文汉字数」仅计简体纯正文短语汉字（如《孝经》1,800 字），因此与启蒙读本简版 Markdown 按行粗略过滤的统计口径不同，不可横向直接相加比较。",
+    ]
+    return md
 
 
 if __name__ == "__main__":
